@@ -24,6 +24,27 @@
 .attach{position:relative;text-align:center;cursor:pointer}
 .attach input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 .mtag{display:inline-block;margin:6px 6px 0 0;font:500 12px var(--sans);color:var(--soft);font-style:normal}
+.selrow{display:flex;justify-content:space-between;align-items:center;margin:-10px 0 10px;font-size:12.5px;color:var(--soft)}
+#view .item,#view .entry,#view .idea{touch-action:pan-y}
+#view .item,#view .item button,#view .entry,#view .idea{-webkit-tap-highlight-color:transparent}
+.swipe{position:relative;overflow:hidden}
+.swipe>:first-child{position:relative;z-index:1;transition:transform .15s}
+.swipe>.item{background:var(--card)}
+.list>.swipe:not(:first-child)>.item{border-top:1px solid var(--line)}
+.swipe>.entry{margin:0}.swipe:has(>.entry){margin-bottom:12px;border-radius:22px}
+.swipe:has(>.idea){border-radius:20px}.swipe>.idea{width:100%}
+.acts{position:absolute;top:0;bottom:0;right:0;width:176px;display:none;grid-template-columns:1fr 1fr}
+.open-row .acts{display:grid}
+.acts button{color:#fff;font-weight:600;font-size:13px}
+.do-arch{background:var(--lav-ink)}.do-del,.btn.danger{background:var(--danger)}
+.pickable{cursor:pointer}
+#view .picked{outline:2px solid var(--lav-ink);outline-offset:-2px;background:var(--lav-wash)}
+.selbar{position:fixed;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom,0px));max-width:456px;margin:0 auto;background:#fff;border-radius:20px;box-shadow:0 8px 32px rgba(40,30,20,.22);padding:8px 14px 14px;display:grid;gap:6px;z-index:12}
+body:has(.selbar) .app{padding-bottom:210px}
+body:has(.selbar) .toast{bottom:calc(190px + env(safe-area-inset-bottom,0px))}
+.cats .cat[aria-pressed="false"]{background:var(--warm);color:#8d8891;border-color:transparent}
+.gear{float:right}
+#view h1{clear:none}
 </style>
 <title>MyDay 2</title>
 <style>
@@ -86,7 +107,7 @@ svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .field{width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 14px;min-width:0}
 mark{background:#e4dbf6;color:inherit;border-radius:3px}
 .tabs{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.93);backdrop-filter:blur(16px);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));z-index:5}
-.tabs div{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
+.tabs div{max-width:480px;margin:0 auto;display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
 .tabs button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;color:var(--soft);padding:5px 0}
 .tabs button[aria-current="page"]{color:var(--lav-ink);font-weight:700}
 .tabs svg{width:23px;height:23px}
@@ -126,8 +147,15 @@ cal:'<rect x="3" y="5" width="18" height="16" rx="4"/><path d="M3 10h18M8 3v4M16
 bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 11c.5.5.5 1 .5 1.500h6c0-.5 0-1 .5-1.500A6 6 0 0 0 12 3z"/>',search:'<circle cx="11" cy="11" r="7"/><path d="m16.500 16.500 4 4"/>',
 mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',check:'<path d="m5 12 4.500 4.500L19 7"/>',bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>'};
 const icon=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
-const KIND={idea:{name:'Idea',icon:'bulb'},task:{name:'Task',icon:'check'},thought:{name:'Thought',icon:'sun'},random:{name:'Random',icon:'search'},event:{name:'Event',icon:'cal'},journal:{name:'Journal',icon:'book'},reminder:{name:'Reminder',icon:'bell'},mood:{name:'Mood',icon:'sun'}};
-const SORTABLE=Object.entries(KIND).filter(([k])=>k!=='mood');
+const KIND={idea:{name:'Idea',icon:'bulb'},task:{name:'Task',icon:'check'},thought:{name:'Thought',icon:'sun'},random:{name:'Random',icon:'search'},event:{name:'Event',icon:'cal'},fact:{name:'Fact',icon:'book'},journal:{name:'Journal',icon:'book'},reminder:{name:'Reminder',icon:'bell'},mood:{name:'Feeling',icon:'sun'}};
+const SORTABLE=Object.entries(KIND);
+const CATS=[['idea','Ideas'],['thought','Thoughts'],['task','Tasks'],['event','Events'],['random','Random'],['fact','Facts'],['mood','Feelings'],['journal','Journal']];
+let track=['idea'],settings=false;
+// reminders belong to tasks and events
+const tracks=type=>type==='reminder'?track.includes('task')||track.includes('event'):track.includes(type);
+const catChips=sel=>`<div class="chips cats" style="margin:0">${CATS.map(([k,n])=>`<button type="button" class="chip cat" data-cat="${k}" aria-pressed="${sel.includes(k)}">${n}</button>`).join('')}</div>`;
+const segments=()=>[['tasks','task','To do'],['ideas','idea','Ideas'],['thought','thought','Thoughts'],['event','event','Events'],['random','random','Random'],['fact','fact','Facts'],['mood','mood','Feelings']].filter(x=>tracks(x[1]));
+const listName=()=>tracks('idea')&&tracks('task')?'Ideas & Tasks':'Collections';
 const MOODS=['Calm','Happy','Grateful','Tired','Low','Stressed'];
 const PROMPTS=['What is one small thing you want to remember about today?','What felt easy today, and what felt heavy?','Who or what made you smile recently?','What do you need a little more of this week?','What would you like to let go of tonight?','What is something you did today that you’re glad about?','If today had a title, what would it be?'];
 const $=s=>document.querySelector(s);
@@ -149,7 +177,7 @@ const unb64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
 async function derive(pass,s){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass.normalize('NFC')),'PBKDF2',false,['deriveKey']);
  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:s,iterations:ROUNDS},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 // Encrypts a snapshot of the diary. Writes run one at a time, in order.
-function persist(){const k=key,w={...wraps},plain=new TextEncoder().encode(JSON.stringify({name:userName,items,places,locationOn,folders,sortBy}));
+function persist(){const k=key,w={...wraps},plain=new TextEncoder().encode(JSON.stringify({name:userName,items,places,locationOn,folders,sortBy,track}));
  const job=writes.then(async()=>{const iv=crypto.getRandomValues(new Uint8Array(12));
   const data=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,plain));
   localStorage.setItem(VAULT,JSON.stringify({v:2,...w,iv:b64(iv),data:b64(data)}))});
@@ -233,7 +261,8 @@ function localSort(text){
  const parts=text.replace(/\b([ap])\.m\./gi,'$1m').split(/[.!?;\n]+|,?\s+(?:and also|also|and then|oh and)\s+|,?\s+and (?=(?:i )?(?:need|have|should|must|want|remember)\b)/i).map(s=>s&&s.trim().replace(/^(and|also|oh|so|but)[, ]+/i,'')).filter(s=>s&&s.length>2);
  const out=[],feel=[];
  for(const p of parts){const t=p.toLowerCase(),date=findDate(p),time=findTime(p);let type;
-  if(/\b(idea|what if|maybe (i|we) (could|should)|someday|one day)\b/.test(t))type='idea';
+  if(/\b(fun fact|fact:|did you know)/.test(t))type='fact';
+  else if(/\b(idea|what if|maybe (i|we) (could|should)|someday|one day)\b/.test(t))type='idea';
   else if(/\b(i feel|i felt|i'm feeling|feeling|grateful|today was|i was|i had|happy|sad|tired|excited|anxious|stressed|proud|calm|lovely)\b/.test(t))type='journal';
   else if(/\b(need to|have to|should|must|remember|don't forget|buy|email|send|pay|book|finish|pick up|renew|clean|call)\b/.test(t))type='task';
   else if(date||time)type='event';
@@ -316,7 +345,7 @@ const stillAdding=()=>Object.values(staged).some(x=>x.busy);
 document.addEventListener('click',e=>{if(e.target.matches('.pick'))picking=Date.now()});
 document.addEventListener('change',e=>{if(!e.target.matches('.pick'))return;addFiles(e.target.dataset.slot,[...e.target.files]);e.target.value=''});
 const mediaTag=i=>{const m=i.media||[],v=m.filter(x=>x.mime.startsWith('video/')).length,p=m.length-v;return m.length?`<span class="mtag">${[p?p+' photo'+(p>1?'s':''):'',v?v+' video'+(v>1?'s':''):''].filter(Boolean).join(' · ')}</span>`:''};
-const live=()=>items.filter(i=>!i.archived);
+const live=()=>items.filter(i=>!i.archived&&tracks(i.type));
 function sheet(html){freeMedia();$('#layer').innerHTML=`<div class="veil"><section class="sheet" role="dialog" aria-modal="true">${html}</section></div>`;document.body.style.overflow='hidden'}
 function close(){freeMedia();$('#layer').innerHTML='';document.body.style.overflow=''}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2200)}
@@ -324,10 +353,10 @@ let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clea
 function review(original,list,by,why){
  sheet(`<header><div class="tag">${by==='claude'?'Sorted by Claude':'Suggested by MyDay'}</div><h2>Review before saving</h2>${why?`<p class="note">${why}</p>`:''}</header>
  <div class="body"><blockquote>${esc(original)}</blockquote>
- ${list.map((s,n)=>`<div class="card sug" data-n="${n}">
+ ${list.map(s=>s.type==='journal'&&!tracks('journal')&&tracks('mood')?{...s,type:'mood'}:s).map((s,n)=>`<div class="card sug" data-n="${n}">
   <label><input type="checkbox" class="use" id="use${n}" checked><span class="tag">Save this</span></label>
   <input class="field title" id="title${n}" aria-label="Title" value="${esc(s.title)}">
-  <div><strong>What is this?</strong><div class="note" style="margin:0">My guess is ${KIND[s.type].name}. Tap your choice.</div><div class="chips" role="group" aria-label="What is this?">${SORTABLE.map(([k,v])=>`<button type="button" class="chip kind" data-kind="${k}" aria-pressed="false">${v.name}</button>`).join('')}</div></div>
+  <div><strong>What is this?</strong><div class="note" style="margin:0">${tracks(s.type)?`My guess is ${KIND[s.type].name}. Tap your choice.`:`This looks like ${KIND[s.type].name}, which you aren’t tracking. Choose one of yours, or untick Save this.`}</div><div class="chips" role="group" aria-label="What is this?">${SORTABLE.filter(([k])=>tracks(k)).map(([k,v])=>`<button type="button" class="chip kind" data-kind="${k}" aria-pressed="false">${v.name}</button>`).join('')}</div></div>
   ${s.type==='journal'?`<textarea class="field text" id="text${n}" aria-label="Journal entry">${esc(s.body)}</textarea>`:''}
   <div class="two"><input type="date" class="field d" id="d${n}" aria-label="Date" value="${s.date}"><input type="time" class="field t" id="t${n}" aria-label="Time" value="${s.time}"></div>
   ${folderField('f'+n,'')}
@@ -346,7 +375,7 @@ function review(original,list,by,why){
   try{for(const[n,c]of cards.entries())if(c.querySelector('.use').checked)files[n]=await commitMedia('m'+n)}catch(x){btn.disabled=false;return toast('Not enough space for those files')}
   if(!key)return;cards.forEach((c,n)=>{if(!c.querySelector('.use').checked)return;
    const v=q=>c.querySelector(q)?.value||'';const type=c.dataset.kind,title=v('.title').trim()||list[n].title;
-   const folderId=chosenFolder('f'+n);const urgency=+$('#u'+n).value;items.push({media:files[n],id:uid(),urgency,folderId,type,title,date:v('.d')||(type==='journal'?add(0):''),time:v('.t'),body:c.querySelector('.text')?v('.text'):(list[n].body||(type==='journal'?title:'')),mood:list[n].mood||'',done:false});
+   const folderId=chosenFolder('f'+n);const urgency=+$('#u'+n).value;items.push({media:files[n],id:uid(),urgency,folderId,type,title,date:v('.d')||(type==='journal'||type==='mood'?add(0):''),time:v('.t'),body:c.querySelector('.text')?v('.text'):(list[n].body||(type==='journal'?title:'')),mood:list[n].mood||'',done:false});
    if(wantsRem(c))items.push({id:uid(),urgency,folderId,type:'reminder',title,date:v('.rd'),time:v('.rt'),body:'',done:false})});
   save();state.draft='';close();render();toast('Saved to MyDay 2')}}
 
@@ -360,8 +389,8 @@ function edit(id,fresh,needsBody){
  ${places.length?`<label>Show this when I’m at<select class="field" id="ePlace"><option value="">No place</option>${places.map(p=>`<option value="${p.id}"${p.id===i.placeId?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`:''}
  ${i.loc?`<div id="locBox"><p class="note" style="margin:0">Written here (within about ${Number(i.loc.acc)||0} m)</p><a class="link" target="_blank" rel="noreferrer" href="https://maps.apple.com/?ll=${Number(i.loc.lat)},${Number(i.loc.lon)}&q=Entry">View in Maps</a> &nbsp; <button class="link" id="noLoc" style="color:var(--danger)">Remove location</button></div>`:''}
  ${mediaField('e')}
- ${isNew?'':`<button class="btn ghost" id="arch">${i.archived?'Unarchive':'Archive'}</button><p class="note" style="margin:0">${i.archived?'Brings it back to your screens.':'Hides it without deleting. Find it under Search → Archived.'}</p>`}</div>
- <footer>${isNew?'':'<button class="link" id="del" style="color:var(--danger)">Delete</button>'}<button class="btn ghost" data-act="close">Cancel</button><button class="btn" id="ok">Save</button></footer>`);
+</div>
+ <footer><button class="btn ghost" data-act="close">Cancel</button><button class="btn" id="ok">Save</button></footer>`);
  startMedia('e',i.media);let moved='';
  $('#ok').onclick=async()=>{const title=$('#eTitle').value.trim(),body=$('#eBody').value.trim();if(!body&&(needsBody||!title)){toast('Write something first');moved='';return}
   if(stillAdding()){moved='';return toast('Still adding your files')}
@@ -397,7 +426,7 @@ const folderTag=i=>mediaTag(i)+(folderName(i)?`<span class="ftag">${esc(folderNa
 /* press and hold an entry, then drop it on a folder */
 let drag=null,swallowClick=false,lastTouch=0;
 function stopDrag(){if(!drag)return;clearTimeout(drag.timer);drag.ghost?.remove();drag.tray?.remove();drag.over?.classList.remove('over');drag=null}
-function dragStart(target,x,y){stopDrag();const el=target.closest('#view .item>.open,#view .entry,#view .idea');if(!el)return;
+function dragStart(target,x,y){stopDrag();if(selecting||target.closest('.acts'))return;const el=target.closest('#view .item>.open,#view .entry,#view .idea');if(!el)return;
  const item=items.find(i=>i.id===el.dataset.open);if(!item||item.type==='mood')return;
  drag={item,x,y,timer:setTimeout(lift,400)}}
 function lift(){const d=drag;if(!d||!key)return;d.live=true;navigator.vibrate?.(15);
@@ -455,21 +484,21 @@ today(){const h=new Date().getHours(),t=add(0);
  const day=live().filter(i=>i.date===t&&!['journal','mood'].includes(i.type)).sort(byTime);
  const soon=live().filter(i=>i.date>t&&i.date<=add(7)&&!['journal','mood'].includes(i.type)&&!i.done).sort(byTime).slice(0,4);
  const last=live().filter(i=>i.type==='journal').sort(byTime).pop();
- return head(new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),(h<12?'Good morning':h<18?'Good afternoon':'Good evening')+', '+esc(userName))+
+ return '<div class="gear"><button class="chip" data-act="settings">Settings</button></div>'+head(new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),(h<12?'Good morning':h<18?'Good afternoon':'Good evening')+', '+esc(userName))+
  `<div class="card thought"><textarea id="thought" aria-label="Your thought" placeholder="What’s on your mind?">${esc(state.draft)}</textarea>
   <div class="row"><button class="mic${state.listening?' on':''}" data-act="mic" aria-label="${state.listening?'Stop listening':'Speak your thought'}">${icon('mic')}</button><span class="grow note" id="partial" style="margin:0">${esc(state.partial||(state.listening?'Listening…':state.busy?'Reading your thought…':''))}</span>
   ${state.busy?'<button class="btn ghost" data-act="stop">Stop</button>':`<button class="btn" data-act="organize" id="orgBtn"${state.draft.trim()?'':' disabled'}>Organize</button>`}</div></div>
   ${state.hint?`<p class="note" role="status">${esc(state.hint)}</p>`:''}
   <button class="link" data-act="example">Try an example thought</button>
  ${nearby()}
- <h2>How are you feeling?</h2><div class="chips" role="group" aria-label="Today’s mood" style="margin:0">${MOODS.map(m=>`<button class="chip" data-mood="${m}">${m}</button>`).join('')}</div>
- ${(m=>m.length?`<div class="card list" style="margin-top:10px">${m.map(i=>row(i,clock(i.time)||'No time recorded')).join('')}</div>`:'')(live().filter(i=>i.type==='mood'&&i.date===t).sort(byTime))}
- <h2>A gentle prompt</h2><div class="card" style="padding:18px"><p style="font:italic 400 19px/1.45 var(--serif);margin:0 0 12px">${PROMPTS[state.prompt]}</p><div class="row" style="justify-content:space-between"><button class="link" data-act="nextPrompt">Another prompt</button><button class="btn" data-act="answer">Write</button></div></div>
- <h2>Your day</h2>${list(day,'A quiet day. Nothing planned yet.')}
+ ${tracks('mood')?`<h2>How are you feeling?</h2><div class="chips" role="group" aria-label="Today’s mood" style="margin:0">${MOODS.map(m=>`<button class="chip" data-mood="${m}">${m}</button>`).join('')}</div>
+ ${(m=>m.length?`<div class="card list" style="margin-top:10px">${m.map(i=>row(i,clock(i.time)||'No time recorded')).join('')}</div>`:'')(live().filter(i=>i.type==='mood'&&i.date===t).sort(byTime))}`:''}
+ ${tracks('journal')?`<h2>A gentle prompt</h2><div class="card" style="padding:18px"><p style="font:italic 400 19px/1.45 var(--serif);margin:0 0 12px">${PROMPTS[state.prompt]}</p><div class="row" style="justify-content:space-between"><button class="link" data-act="nextPrompt">Another prompt</button><button class="btn" data-act="answer">Write</button></div></div>`:''}
+ ${tracks('task')||tracks('event')||day.length?`<h2>Your day</h2>${list(day,'A quiet day. Nothing planned yet.')}`:''}
  ${soon.length?`<h2>Coming up</h2>${list(soon)}`:''}
  ${last?`<h2>From your journal</h2>${entry(last)}`:''}
  ${locationSection()}
- <p class="note foot">Your diary is encrypted on this phone and isn’t backed up.</p><button class="link" data-act="lock">Lock now</button> &nbsp; <button class="link" data-act="newKey">New recovery key</button> &nbsp; <button class="link" data-act="rename">Change my name</button> &nbsp; <button class="link" data-act="erase" style="color:var(--danger)">Erase all my entries</button>`},
+ <p class="note foot">${wraps?.open?'No passcode is set. Your diary isn’t backed up.':'Your diary is encrypted on this phone and isn’t backed up.'}</p><button class="link" data-act="settings">Settings</button>`},
 calendar(){const m=state.month,y=m.getFullYear(),mo=m.getMonth(),n=new Date(y,mo+1,0).getDate();
  let cells=['S','M','T','W','T','F','S'].map(d=>`<span>${d}</span>`).join('')+'<span></span>'.repeat(m.getDay());
  for(let d=1;d<=n;d++){const s=iso(new Date(y,mo,d));cells+=`<button class="day${s===add(0)?' today':''}${s===state.sel?' sel':''}${live().some(i=>calDay(i)===s)?' has':''}" data-day="${s}" aria-label="${nice(s)}">${d}</button>`}
@@ -480,12 +509,13 @@ journal(){const a=live().filter(i=>i.type==='journal'&&inFolder(i)).sort(byTime)
 ideas(){const tasks=live().filter(i=>(i.type==='task'||i.type==='reminder')&&inFolder(i)).sort((a,b)=>a.done-b.done||(a.date||'9').localeCompare(b.date||'9'));
  const todo=arrange(tasks).sort((a,b)=>a.done-b.done);
  const kind=state.seg==='ideas'?'idea':state.seg,ideas=arrange(live().filter(i=>i.type===kind&&inFolder(i)).reverse());
- return head('Things to keep','Ideas &amp; Tasks')+`<div class="chips" style="margin:0 0 14px"><button class="chip" data-seg="tasks" aria-pressed="${state.seg==='tasks'}">To do</button>${[['ideas','Ideas'],['thought','Thoughts'],['random','Random']].map(([k,n])=>`<button class="chip" data-seg="${k}" aria-pressed="${state.seg===k}">${n}</button>`).join('')}</div>${folderBar()}
- ${state.seg==='tasks'?taskList(todo):`<div class="ideas">${ideas.map(i=>`<button class="idea" data-open="${i.id}">${esc(i.title)}<small style="display:block;margin-top:8px;font:normal 12.5px var(--sans);color:var(--soft)">${added(i)}</small>${folderTag(i)}</button>`).join('')||'<div class="card empty">Nothing here yet. What you save will appear here.</div>'}</div>`}`},
+ const segs=segments(),other=arrange(live().filter(i=>i.type===state.seg&&inFolder(i)).reverse());
+ return head('Things to keep',esc(listName()))+`<div class="chips" style="margin:0 0 14px">${segs.map(([k,,n])=>`<button class="chip" data-seg="${k}" aria-pressed="${state.seg===k}">${n}</button>`).join('')}</div>${folderBar()}
+ ${state.seg==='tasks'?taskList(todo):state.seg==='event'||state.seg==='mood'?list(other,'Nothing here yet.'):`<div class="ideas">${ideas.map(i=>`<button class="idea" data-open="${i.id}">${esc(i.title)}<small style="display:block;margin-top:8px;font:normal 12.5px var(--sans);color:var(--soft)">${added(i)}</small>${folderTag(i)}</button>`).join('')||'<div class="card empty">Nothing here yet. What you save will appear here.</div>'}</div>`}`},
 search(){return head('Your whole diary','Search')+`<input class="field" id="q" type="search" placeholder="Try “coffee” or “morning”" aria-label="Search" value="${esc(state.q)}">
- <div style="margin-top:10px">${folderBar()}</div><div class="chips">${[['all','All'],...Object.entries(KIND).map(([k,v])=>[k,v.name])].map(([k,v])=>`<button class="chip" data-filter="${k}" aria-pressed="${state.filter===k}">${v}</button>`).join('')}<button class="chip" data-act="archived" aria-pressed="${state.archived}">Archived</button></div><div id="results" style="margin-top:16px">${results()}</div>`}};
+ <div style="margin-top:10px">${folderBar()}</div><div class="chips">${[['all','All'],...Object.entries(KIND).filter(([k])=>tracks(k)).map(([k,v])=>[k,v.name])].map(([k,v])=>`<button class="chip" data-filter="${k}" aria-pressed="${state.filter===k}">${v}</button>`).join('')}<button class="chip" data-act="archived" aria-pressed="${state.archived}">Archived</button></div><div id="results" style="margin-top:16px">${results()}</div>`}};
 function results(){const q=state.q.trim().toLowerCase();
- const a=items.filter(i=>!!i.archived===state.archived&&(state.filter==='all'||i.type===state.filter)&&inFolder(i)&&(!q||(i.title+' '+i.body+' '+(i.mood||'')+' '+when(i)+' '+folderName(i)).toLowerCase().includes(q))).sort(byTime).reverse(),shown=arrange(a);
+ const a=items.filter(i=>tracks(i.type)&&!!i.archived===state.archived&&(state.filter==='all'||i.type===state.filter)&&inFolder(i)&&(!q||(i.title+' '+i.body+' '+(i.mood||'')+' '+when(i)+' '+folderName(i)).toLowerCase().includes(q))).sort(byTime).reverse(),shown=arrange(a);
  return`<div class="card list">${a.length?shown.map(i=>row(i,[KIND[i.type].name,when(i),q&&!i.title.toLowerCase().includes(q)?i.body.slice(0,70):''].filter(Boolean).join(' · '))).join(''):`<div class="empty">${state.archived&&!q?'Nothing archived.':'No matches. Try another word.'}</div>`}</div>`}
 
 let folded={};try{folded=JSON.parse(localStorage.getItem('myday2-folded'))||{}}catch(e){}
@@ -509,7 +539,7 @@ const tidyCode=t=>t.toUpperCase().replace(/[^A-Z0-9]/g,'');
 async function passcodeWrap(pass,raw){const s=rand(16);return{salt:b64(s),wp:await seal(pass,s,raw)}}
 async function recoveryWrap(raw){const abc='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',code=[...rand(24)].map(n=>abc[n%32]).join(''),s=rand(16);
  return{code:code.match(/.{4}/g).join('-'),part:{rsalt:b64(s),wr:await seal(code,s,raw)}}}
-function load(out){items=out.items;userName=out.name;places=out.places||[];locationOn=!!out.locationOn;folders=out.folders||[];sortBy=out.sortBy||{}}
+function load(out){items=out.items;userName=out.name;places=out.places||[];locationOn=!!out.locationOn;folders=out.folders||[];sortBy=out.sortBy||{};track=out.track||CATS.map(c=>c[0])}
 const openData=async(v,k)=>JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(v.iv)},k,unb64(v.data))));
 async function resetPasscode(code,pass){await writes;const v=JSON.parse(read(VAULT)),raw=await unseal(tidyCode(code),v.rsalt,v.wr),k=await diaryKey(raw),out=await openData(v,k);
  const next=await recoveryWrap(raw);wraps={...await passcodeWrap(pass,raw),...next.part};key=k;load(out);await persist();pendingKey=next.code}
@@ -528,22 +558,50 @@ function askNewKey(){sheet(`<header><h2>New recovery key</h2></header><div class
   try{await writes;const v=JSON.parse(read(VAULT)),raw=await unseal($('#cur').value,v.salt,v.wp),next=await recoveryWrap(raw);if(key!==k)return;Object.assign(wraps,next.part);await persist();pendingKey=next.code;close();render();scrollTo(0,0)}
   catch(x){if($('#kerr')){$('#kerr').textContent='That passcode isn’t right.';b.disabled=false}}}}
 function setup(){
- let old=[];try{old=JSON.parse(read(KEY))||[]}catch(e){}
  const f=gate(`<h1 style="margin:0">Make it yours</h1>
- <input class="field" id="name" maxlength="30" autocomplete="given-name" aria-label="Your name" placeholder="Your name" required value="${esc(read('myday2-name')||'')}">
- ${pw('p1','Create a passcode (8 or more)','new-password')}${pw('p2','Type the passcode again','new-password')}
- <p class="note">Your diary is encrypted with this passcode. Next you’ll get a <strong>recovery key</strong> in case you forget it. A few random words work well.</p>
+ <input class="field" id="name" maxlength="30" autocomplete="given-name" aria-label="Your name" placeholder="Your name" required>
+ <strong>What would you like to track?</strong>${catChips(['idea'])}<p class="note" style="margin:0">Ideas is selected to start. Tap to add or remove. You can change this any time.</p>
+ <label class="row" id="pwBox"><input type="checkbox" id="usePw"><span class="grow">Protect with a passcode (optional)</span></label>
+ <div id="pwFields" hidden style="display:grid;gap:10px">${pw('p1','Create a passcode (8 or more)','new-password')}${pw('p2','Type the passcode again','new-password')}<p class="note" style="margin:0">Next you’ll get a recovery key in case you forget it.</p></div>
+ <p class="note" id="noPw" style="margin:0">Without a passcode, anyone using your unlocked phone can read your diary.</p>
  <button class="btn" type="submit">Start my diary</button>
  <p class="note">Entries stay on this phone and aren’t backed up. MyDay’s sorting suggestions can be wrong, so check before saving.</p>
  <p class="note">Tip: add MyDay to your home screen first, then write from that icon.</p>`);
- f.onsubmit=async e=>{e.preventDefault();const name=$('#name').value.trim(),a=$('#p1').value,err=$('#err'),btn=f.querySelector('button');
+ $('#p1').required=$('#p2').required=false;$('#pwFields').style.display='none';
+ $('#usePw').onchange=e=>{const on=e.target.checked;$('#pwFields').hidden=!on;$('#pwFields').style.display=on?'grid':'none';$('#noPw').hidden=on};
+ f.querySelectorAll('.cat').forEach(c=>c.onclick=()=>c.setAttribute('aria-pressed',c.getAttribute('aria-pressed')!=='true'));
+ f.onsubmit=async e=>{e.preventDefault();const name=$('#name').value.trim(),use=$('#usePw').checked,a=$('#p1').value,err=$('#err'),btn=f.querySelector('.btn');
+  const chosen=[...f.querySelectorAll('.cat[aria-pressed="true"]')].map(c=>c.dataset.cat);
   if(!name){err.textContent='Add your name.';return}
-  if(a.length<8){err.textContent='Use at least 8 characters.';return}
-  if(a!==$('#p2').value){err.textContent='The two passcodes don’t match.';return}
+  if(!chosen.length){err.textContent='Choose at least one thing to track.';return}
+  if(use&&a.length<8){err.textContent='Use at least 8 characters.';return}
+  if(use&&a!==$('#p2').value){err.textContent='The two passcodes don’t match.';return}
   btn.disabled=true;err.textContent='';
-  try{const raw=rand(32),next=await recoveryWrap(raw);wraps={...await passcodeWrap(a,raw),...next.part};key=await diaryKey(raw);userName=name;items=Array.isArray(old)?old:[];await persist();pendingKey=next.code;
-   localStorage.removeItem(KEY);localStorage.removeItem('myday2-name');render();scrollTo(0,0)}
+  try{const raw=rand(32);let code='';
+   if(use){const next=await recoveryWrap(raw);code=next.code;wraps={...await passcodeWrap(a,raw),...next.part}}else wraps={open:b64(raw)};
+   key=await diaryKey(raw);userName=name;track=chosen;items=[];await persist();pendingKey=code;render();scrollTo(0,0)}
   catch(x){key=null;btn.disabled=false;err.textContent='MyDay couldn’t save on this phone. Check you’re not in private browsing.'}}}
+/* a diary without a passcode opens straight away */
+let opening=false;
+async function openPlain(v){if(opening)return;opening=true;
+ try{const k=await diaryKey(unb64(v.open)),out=await openData(v,k);wraps={open:v.open};load(out);key=k;render();if(locationOn)locate()}
+ catch(x){gate('<h1 style="margin:0">MyDay couldn’t open your diary</h1><p class="note">Close the app and open it again.</p>')}
+ opening=false}
+function settingsScreen(){$('#tabs').parentElement.hidden=true;const locked=!wraps.open;
+ $('#view').innerHTML=`<div style="display:grid;gap:14px"><div class="row"><h1 class="grow" style="margin:0">Settings</h1><button class="btn" data-act="closeSettings">Done</button></div>
+ <h2 style="margin:6px 0 0">What you track</h2>${catChips(track)}<p class="note" style="margin:0">Turning one off hides its entries. They stay saved and come back when you turn it on again.</p>
+ <div id="pwSettings" style="display:grid;gap:10px;justify-items:start"><h2 style="margin:6px 0 0">Passcode</h2><p class="note" style="margin:0">${locked?'On. Your diary locks when you leave.':'Off. Anyone using your unlocked phone can read your diary.'}</p>
+ ${locked?'<button class="link" data-act="lock">Lock now</button><button class="link" data-act="newKey">New recovery key</button><button class="link" data-act="pwOff">Turn passcode off</button>':'<button class="btn ghost" data-act="pwOn">Add a passcode</button>'}</div>
+ <h2 style="margin:6px 0 0">Your name</h2><button class="link" data-act="rename" style="justify-self:start">Change my name</button></div>`}
+function toggleCat(k){const next=track.includes(k)?track.filter(x=>x!==k):[...track,k];if(!next.length)return toast('Keep at least one');track=next;write();settingsScreen()}
+function passcodeOn(){sheet(`<header><h2>Add a passcode</h2></header><div class="body" style="display:grid;gap:10px">${pw('n1','Passcode (8 or more)','new-password')}${pw('n2','Type it again','new-password')}<p class="note" id="kerr" role="alert" style="color:var(--danger)"></p></div><footer><button class="btn ghost" data-act="close">Cancel</button><button class="btn" id="make">Turn on</button></footer>`);
+ $('#make').onclick=async()=>{const a=$('#n1').value,err=$('#kerr');if(a.length<8){err.textContent='Use at least 8 characters.';return}if(a!==$('#n2').value){err.textContent='The two passcodes don’t match.';return}
+  const b=$('#make'),k=key;b.disabled=true;const raw=unb64(wraps.open),next=await recoveryWrap(raw),made={...await passcodeWrap(a,raw),...next.part};if(key!==k)return;
+  const old=wraps;wraps=made;try{await persist()}catch(x){wraps=old;b.disabled=false;err.textContent='Couldn’t save. Try again.';return}pendingKey=next.code;settings=false;close();render();scrollTo(0,0)}}
+function passcodeOff(){sheet(`<header><h2>Turn passcode off</h2></header><div class="body" style="display:grid;gap:10px"><p class="note" style="margin:0">Anyone using your unlocked phone will be able to read your diary. Your recovery key will stop working.</p>${pw('cur','Your passcode','current-password')}<p class="note" id="kerr" role="alert" style="color:var(--danger)"></p></div><footer><button class="btn ghost" data-act="close">Cancel</button><button class="btn" id="make">Turn off</button></footer>`);
+ $('#make').onclick=async()=>{const b=$('#make'),k=key;b.disabled=true;
+  try{const raw=await unseal($('#cur').value,wraps.salt,wraps.wp);if(key!==k)return;wraps={open:b64(raw)};await persist();close();render();toast('Passcode off')}
+  catch(x){if($('#kerr')){$('#kerr').textContent='That passcode isn’t right.';b.disabled=false}}}}
 function lockScreen(){
  const f=gate(`<h1 style="margin:0">Your diary is locked</h1>${pw('p1','Passcode','current-password')}<button class="btn" type="submit">Unlock</button>
  <button class="link" type="button" id="forgot">Forgot passcode?</button>`);
@@ -566,17 +624,86 @@ function recoverScreen(){
   if(!sure){sure=1;$('#err').textContent='Without the passcode or recovery key, your diary can’t be opened. You can only erase it and start over.';b.textContent='Erase diary and start over';return}
   if(sure===1){sure=2;b.textContent='Tap once more to erase for good';return}
   localStorage.removeItem(VAULT);mediaClear();render()}}
-function lock(){if(!key)return;stopDrag();key=null;salt=null;wraps=null;pendingKey='';items=[];userName='';sortBy={};folders=[];state.folder='';state.adding=false;places=[];locationOn=false;pos=null;locNote='';fresh=[];renaming=false;state.draft='';state.q='';state.hint='';state.archived=false;close();$('#toast').hidden=true;render()}
+function lock(){if(!key||wraps?.open)return;stopDrag();endSelect();key=null;salt=null;wraps=null;settings=false;track=['idea'];pendingKey='';items=[];userName='';sortBy={};folders=[];state.folder='';state.adding=false;places=[];locationOn=false;pos=null;locNote='';fresh=[];renaming=false;state.draft='';state.q='';state.hint='';state.archived=false;close();$('#toast').hidden=true;render()}
 function rename(){const f=gate(`<h1 style="margin:0">What should I call you?</h1><input class="field" id="name" maxlength="30" aria-label="Your name" required value="${esc(userName)}"><button class="btn" type="submit">Save name</button>`);
  f.onsubmit=e=>{e.preventDefault();const v=$('#name').value.trim();if(!v)return;userName=v;renaming=false;save();render()}}
+/* ---------- swipe left, or select several ---------- */
+const ENTRY='#view .item>.open,#view .entry,#view .idea';
+const picked=new Set();let selecting=false,swipe=null,openRow=null,noTap=0;
+const boxOf=el=>el.closest('.item')||el;
+function removeEntries(ids){const gone=items.filter(i=>ids.includes(i.id));mediaDel(gone.flatMap(i=>i.media||[]));items=items.filter(i=>!ids.includes(i.id));write()}
+function setArchived(ids,on){items.forEach(i=>{if(ids.includes(i.id))i.archived=on});write()}
+function refresh(){const y=scrollY;render();scrollTo(0,y)}
+function closeRow(){if(!openRow)return;const{wrap,box}=openRow;openRow=null;if(wrap.isConnected){box.style.transform='';wrap.classList.remove('open-row')}}
+// the buttons are built only when a row is first swiped
+function wrapRow(el){const box=boxOf(el);if(box.parentElement.classList.contains('swipe'))return box.parentElement;
+ const item=items.find(i=>i.id===el.dataset.open);if(!item)return null;
+ const wrap=document.createElement('div');wrap.className='swipe';box.before(wrap);wrap.append(box);
+ const acts=document.createElement('div');acts.className='acts';
+ acts.innerHTML=`<button class="do-arch">${item.archived?'Unarchive':'Archive'}</button><button class="do-del">Delete</button>`;wrap.append(acts);
+ acts.querySelector('.do-arch').onclick=()=>{const on=!item.archived;openRow=null;setArchived([item.id],on);refresh();toast(on?'Archived':'Back from the archive')};
+ const del=acts.querySelector('.do-del');del.onclick=()=>{if(del.textContent==='Delete'){del.textContent='Confirm';return}openRow=null;removeEntries([item.id]);refresh();toast('Deleted')};
+ return wrap}
+const WIDE=176;
+function swipeStart(target,x,y){swipe=null;if(selecting||!key||target.closest('.acts,.moves,[data-toggle]'))return;
+ const el=target.closest(ENTRY)||target.closest('#view .item')?.querySelector('.open');if(!el)return;
+ const box=boxOf(el);swipe={el,x,y,base:openRow?.box===box?-WIDE:0,live:false}}
+function swipeMove(x,y){const w=swipe;if(!w)return false;const dx=x-w.x,dy=y-w.y;
+ if(!w.live){if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){swipe=null;return false}
+  if(Math.abs(dx)<12||Math.abs(dx)<Math.abs(dy)*1.3||(dx>0&&!w.base))return false;
+  if(drag?.live){swipe=null;return false}
+  stopDrag();const wrap=wrapRow(w.el);if(!wrap){swipe=null;return false}
+  if(openRow&&openRow.wrap!==wrap)closeRow();w.wrap=wrap;w.box=wrap.firstChild;w.live=true;wrap.classList.add('open-row')}
+ w.at=Math.max(-WIDE,Math.min(0,w.base+dx));w.box.style.transform=`translateX(${w.at}px)`;return true}
+function swipeEnd(){const w=swipe;swipe=null;if(!w?.live)return false;noTap=Date.now();
+ if(w.at<-60){w.box.style.transform=`translateX(${-WIDE}px)`;openRow={wrap:w.wrap,box:w.box}}else{openRow={wrap:w.wrap,box:w.box};closeRow()}return true}
+document.addEventListener('touchstart',e=>{if(e.touches.length===1)swipeStart(e.target,e.touches[0].clientX,e.touches[0].clientY)},{passive:true});
+document.addEventListener('touchmove',e=>{if(swipeMove(e.touches[0].clientX,e.touches[0].clientY))e.preventDefault()},{passive:false});
+document.addEventListener('touchend',e=>{if(swipeEnd())e.preventDefault()},{passive:false});
+document.addEventListener('touchcancel',()=>swipeEnd());
+document.addEventListener('mousedown',e=>{noTap=0;if(e.button===0&&Date.now()-lastTouch>800)swipeStart(e.target,e.clientX,e.clientY)});
+document.addEventListener('mousemove',e=>{if(Date.now()-lastTouch>800&&e.buttons&&swipeMove(e.clientX,e.clientY))e.preventDefault()});
+document.addEventListener('mouseup',()=>{if(Date.now()-lastTouch>800)swipeEnd()});
+// while selecting, a tap ticks the entry instead of opening it
+document.addEventListener('click',e=>{
+ if(Date.now()-noTap<350&&!e.target.closest('.acts')){e.stopPropagation();e.preventDefault();return}
+ if(openRow&&!e.target.closest('.acts')){const open=openRow.wrap.isConnected;closeRow();if(open){e.stopPropagation();e.preventDefault();return}}
+ if(!selecting)return;const hit=e.target.closest('#view .item,#view .entry,#view .idea');if(!hit||e.target.closest('.moves'))return;
+ e.stopPropagation();e.preventDefault();const id=(hit.matches('.item')?hit.querySelector('.open'):hit).dataset.open;
+ picked.has(id)?picked.delete(id):picked.add(id);showPicked()},true);
+const shownEntries=()=>[...document.querySelectorAll(ENTRY)].filter(el=>el.getClientRects().length);
+const pickedShown=()=>[...new Set(shownEntries().map(el=>el.dataset.open).filter(id=>picked.has(id)))];
+function endSelect(){selecting=false;picked.clear();document.querySelector('.selbar')?.remove()}
+// bar and tick marks; only entries you can see are ever acted on
+function showPicked(){document.querySelector('.selbar')?.remove();
+ document.querySelectorAll(ENTRY).forEach(el=>{const on=selecting&&picked.has(el.dataset.open),box=boxOf(el);box.classList.toggle('picked',on);box.classList.toggle('pickable',selecting);selecting?el.setAttribute('aria-pressed',on):el.removeAttribute('aria-pressed')});
+ if(!selecting)return;const ids=pickedShown(),restore=ids.length&&ids.every(id=>items.find(i=>i.id===id)?.archived);
+ const bar=document.createElement('div');bar.className='selbar';bar.innerHTML=`<div class="row"><strong class="grow">${ids.length} selected</strong><button class="link" data-sel="all">Select all</button><button class="link" data-sel="done">Done</button></div>
+ <div class="row"><button class="btn ghost grow" data-sel="arch"${ids.length?'':' disabled'}>${restore?'Unarchive':'Archive'}</button><button class="btn grow danger" data-sel="del"${ids.length?'':' disabled'}>Delete</button></div>`;
+ document.body.append(bar);
+ bar.onclick=e=>{const b=e.target.closest('[data-sel]');if(!b)return;e.stopPropagation();const act=b.dataset.sel,now=pickedShown();
+  if(act==='done'){endSelect();return refresh()}
+  if(act==='all'){shownEntries().forEach(el=>picked.add(el.dataset.open));return showPicked()}
+  if(!now.length)return showPicked();
+  if(act==='del'){const label=`Delete ${now.length}? Tap again`;if(b.textContent!==label){b.textContent=label;return}removeEntries(now);endSelect();refresh();return toast(now.length+' deleted')}
+  setArchived(now,!restore);endSelect();refresh();toast(now.length+(restore?' unarchived':' archived'))}}
+function selectButton(){if(!document.querySelector(ENTRY)&&!selecting)return;
+ const row=document.createElement('div');row.className='selrow';row.innerHTML=`<span>${selecting?'Tap entries to select them':'Swipe left to archive or delete'}</span><button class="link" data-act="select">${selecting?'Done':'Select'}</button>`;
+ document.querySelector('#view h1')?.after(row)}
 function render(){
- if(!key)return read(VAULT)?lockScreen():setup();
+ if(!key||renaming)endSelect();
+ if(!key){const raw=read(VAULT);if(!raw)return setup();let v={};try{v=JSON.parse(raw)}catch(e){}return v.open?openPlain(v):lockScreen()}
  if(pendingKey)return showKey();
  if(renaming)return rename();
+ if(settings)return settingsScreen();
  $('#tabs').parentElement.hidden=false;
+ const segs=segments(),tabs=[['today','Today','sun'],['calendar','Calendar','cal'],...(tracks('journal')?[['journal','Journal','book']]:[]),...(segs.length?[['ideas',listName(),'bulb']]:[]),['search','Search','search']];
+ if(!tabs.some(x=>x[0]===state.tab))state.tab='today';
+ if(segs.length&&!segs.some(x=>x[0]===state.seg))state.seg=segs[0][0];
+ if(state.filter!=='all'&&!tracks(state.filter))state.filter='all';
  $('#view').innerHTML=SCREENS[state.tab]();
- if(state.tab==='today')foldSections();addArrows();
- $('#tabs').innerHTML=[['today','Today','sun'],['calendar','Calendar','cal'],['journal','Journal','book'],['ideas','Ideas & Tasks','bulb'],['search','Search','search']].map(([k,n,i])=>`<button data-tab="${k}"${state.tab===k?' aria-current="page"':''}>${icon(i)}<span>${n}</span></button>`).join('')}
+ if(state.tab==='today')foldSections();addArrows();openRow=null;selectButton();showPicked();
+ $('#tabs').innerHTML=tabs.map(([k,n,i])=>`<button data-tab="${k}"${state.tab===k?' aria-current="page"':''}>${icon(i)}<span>${esc(n)}</span></button>`).join('')}
 
 function toggleMic(){
  if(!dictation){state.hint='To speak, tap the box, then use the microphone on your phone’s keyboard.';render();$('#thought').focus();return}
@@ -585,7 +712,7 @@ function toggleMic(){
 
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(d.tab){state.archived=false;state.folder='';state.adding=false;state.tab=d.tab;if(state.listening)dictation.stop();history.replaceState(null,'','#'+d.tab);render();scrollTo(0,0)}
+ if(d.tab){endSelect();state.archived=false;state.folder='';state.adding=false;state.tab=d.tab;if(state.listening)dictation.stop();history.replaceState(null,'','#'+d.tab);render();scrollTo(0,0)}
  else if(d.open)edit(d.open);
  else if(d.toggle){const i=items.find(x=>x.id===d.toggle);i.done=!i.done;save();render()}
  else if(d.day){state.sel=d.day;render()}
@@ -603,6 +730,7 @@ document.addEventListener('click',e=>{
  else if(d.act==='jump'){state.sel=add(0);state.month=new Date(new Date().getFullYear(),new Date().getMonth(),1);render()}
  else if(d.act==='newJournal')edit(null,{id:uid(),type:'journal',title:'',body:'',date:add(0),time:'',done:false,folderId:state.folder});
  else if(d.act==='lock')lock();
+ else if(d.act==='select'){if(selecting)endSelect();else selecting=true;refresh()}
  else if(d.act==='archived'){state.archived=!state.archived;render()}
  else if(d.move)move(d.id,d.move);
  else if(d.folder!==undefined){state.folder=d.folder;render()}
@@ -616,17 +744,22 @@ document.addEventListener('click',e=>{
  else if(d.act==='forgetLoc'){if(b.textContent!=='Tap again to remove locations'){b.textContent='Tap again to remove locations';return}places=[];items.forEach(i=>{delete i.loc;delete i.placeId});write();render();toast('Locations removed')}
  else if(d.act==='rename'){renaming=true;render()}
  else if(d.act==='newKey')askNewKey();
+ else if(d.act==='settings'){settings=true;endSelect();render();scrollTo(0,0)}
+ else if(d.act==='closeSettings'){settings=false;render();scrollTo(0,0)}
+ else if(d.cat&&settings)toggleCat(d.cat);
+ else if(d.act==='pwOn')passcodeOn();
+ else if(d.act==='pwOff')passcodeOff();
  else if(d.act==='erase'){if(b.textContent!=='Tap again to erase everything'){b.textContent='Tap again to erase everything';return}items=[];mediaClear();state.draft='';save();render();toast('Entries erased')}});
 document.addEventListener('input',e=>{
  if(e.target.id==='thought'){state.draft=e.target.value;const o=$('#orgBtn');if(o)o.disabled=!state.draft.trim()}
- if(e.target.id==='q'){state.q=e.target.value;$('#results').innerHTML=results();addArrows()}});
+ if(e.target.id==='q'){state.q=e.target.value;$('#results').innerHTML=results();addArrows();showPicked()}});
 
 if(SCREENS[location.hash.slice(1)])state.tab=location.hash.slice(1);
 render();
 // lock after a minute away
 let leftAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){leftAt=Date.now();return}
  const allowed=pendingKey||Date.now()-picking<300000?300000:60000;picking=0;
- if(key&&leftAt&&Date.now()-leftAt>allowed)lock();else if(key&&!$('.veil')&&!renaming){render();if(locationOn)locate()}});
+ if(key&&!wraps?.open&&leftAt&&Date.now()-leftAt>allowed)lock();else if(key&&!$('.veil')&&!renaming){render();if(locationOn)locate()}});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 (async()=>{if(!window.claude?.use)return;
  window.claude.use('sample').then(s=>sample=s);
