@@ -57,6 +57,7 @@ blockquote{white-space:pre-wrap}
 .mapctl button{width:42px;height:42px;border-radius:13px;background:rgba(255,255,255,.96);border:1px solid var(--line);font-size:22px;font-weight:600;color:var(--lav-ink);display:grid;place-items:center;box-shadow:0 1px 4px rgba(40,30,20,.12)}
 .mapctl svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .attrib{position:absolute;left:8px;bottom:6px;font-size:10.5px;background:rgba(255,255,255,.85);padding:2px 6px;border-radius:6px;color:#444}
+.chip.addcat{border-style:dashed;color:var(--lav-ink);background:transparent}
 </style>
 <title>MyDay 2</title>
 <style>
@@ -154,7 +155,7 @@ h2.folder{margin:18px 0 6px}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script>
-const P={pin:'<path d="M12 21s-6.500-5.800-6.500-11a6.500 6.500 0 0 1 13 0c0 5.200-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.500 17.500 19 19M19 5l-1.500 1.500M6.500 17.500 5 19"/>',
+const P={tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.500" cy="8.500" r="1.300"/>',pin:'<path d="M12 21s-6.500-5.800-6.500-11a6.500 6.500 0 0 1 13 0c0 5.200-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.500 17.500 19 19M19 5l-1.500 1.500M6.500 17.500 5 19"/>',
 cal:'<rect x="3" y="5" width="18" height="16" rx="4"/><path d="M3 10h18M8 3v4M16 3v4"/>',book:'<path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6"/>',
 bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 11c.5.5.5 1 .5 1.500h6c0-.5 0-1 .5-1.500A6 6 0 0 0 12 3z"/>',search:'<circle cx="11" cy="11" r="7"/><path d="m16.500 16.500 4 4"/>',
 mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',check:'<path d="m5 12 4.500 4.500L19 7"/>',bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>'};
@@ -165,8 +166,8 @@ const CATS=[['idea','Ideas'],['thought','Thoughts'],['task','Tasks'],['event','E
 let track=['idea'],settings=false;
 // reminders belong to tasks and events
 const tracks=type=>type==='reminder'?track.includes('task')||track.includes('event'):track.includes(type);
-const catChips=sel=>`<div class="chips cats" style="margin:0">${CATS.map(([k,n])=>`<button type="button" class="chip cat" data-cat="${k}" aria-pressed="${sel.includes(k)}">${n}</button>`).join('')}</div>`;
-const segments=()=>[['tasks','task','To do'],['ideas','idea','Ideas'],['thought','thought','Thoughts'],['event','event','Events'],['random','random','Random'],['fact','fact','Facts'],['mood','mood','Feelings']].filter(x=>tracks(x[1]));
+const catChips=sel=>`<div class="chips cats" style="margin:0">${CATS.map(([k,n])=>`<button type="button" class="chip cat" data-cat="${k}" aria-pressed="${sel.includes(k)}">${n}</button>`).join('')}<button type="button" class="chip addcat" data-act="addCat">+ Add your own</button></div>`;
+const segments=()=>[['tasks','task','To do'],['ideas','idea','Ideas'],['thought','thought','Thoughts'],['event','event','Events'],['random','random','Random'],['fact','fact','Facts'],['mood','mood','Feelings'],...customCats.map(c=>[c.id,c.id,c.name])].filter(x=>tracks(x[1]));
 const ADD={tasks:['task','task'],ideas:['idea','idea'],thought:['thought','thought'],event:['event','event'],random:['random','random note'],fact:['fact','fact'],mood:['mood','feeling']};
 const addButton=()=>`<button class="btn addbtn" data-act="addHere">+ Add ${ADD[state.seg][1]}</button>`;
 const listName=()=>tracks('idea')&&tracks('task')?'Ideas & Tasks':'Collections';
@@ -191,7 +192,7 @@ const unb64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
 async function derive(pass,s){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass.normalize('NFC')),'PBKDF2',false,['deriveKey']);
  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:s,iterations:ROUNDS},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 // Encrypts a snapshot of the diary. Writes run one at a time, in order.
-function persist(){const k=key,w={...wraps},plain=new TextEncoder().encode(JSON.stringify({name:userName,items,places,locationOn,folders,sortBy,track,lastBackup,backupSnooze,mapTiles}));
+function persist(){const k=key,w={...wraps},plain=new TextEncoder().encode(JSON.stringify({name:userName,items,places,locationOn,folders,sortBy,track,lastBackup,backupSnooze,mapTiles,customCats,showMap}));
  const job=writes.then(async()=>{const iv=crypto.getRandomValues(new Uint8Array(12));
   const data=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,plain));
   localStorage.setItem(VAULT,JSON.stringify({v:2,...w,iv:b64(iv),data:b64(data)}))});
@@ -530,7 +531,7 @@ ideas(){const tasks=live().filter(i=>(i.type==='task'||i.type==='reminder')&&inF
  const kind=state.seg==='ideas'?'idea':state.seg,ideas=arrange(live().filter(i=>i.type===kind&&inFolder(i)).reverse());
  const segs=segments(),other=arrange(live().filter(i=>i.type===state.seg&&inFolder(i)).reverse());
  return head('Things to keep',esc(listName()))+`<div class="chips" style="margin:0 0 14px">${segs.map(([k,,n])=>`<button class="chip" data-seg="${k}" aria-pressed="${state.seg===k}">${n}</button>`).join('')}</div>${addButton()}${folderBar()}
- ${state.seg==='tasks'?taskList(todo):state.seg==='event'||state.seg==='mood'?list(other,'Nothing here yet.'):`<div class="ideas">${ideas.map(i=>`<button class="idea" data-open="${i.id}">${esc(i.title)}<small style="display:block;margin-top:8px;font:normal 12.5px var(--sans);color:var(--soft)">${added(i)}</small>${folderTag(i)}</button>`).join('')||'<div class="card empty">Nothing here yet. What you save will appear here.</div>'}</div>`}`},
+ ${state.seg==='tasks'?taskList(todo):state.seg==='event'||state.seg==='mood'||state.seg.startsWith('c_')?list(other,'Nothing here yet.'):`<div class="ideas">${ideas.map(i=>`<button class="idea" data-open="${i.id}">${esc(i.title)}<small style="display:block;margin-top:8px;font:normal 12.5px var(--sans);color:var(--soft)">${added(i)}</small>${folderTag(i)}</button>`).join('')||'<div class="card empty">Nothing here yet. What you save will appear here.</div>'}</div>`}`},
 map(){if(mapFilter!=='all'&&!tracks(mapFilter))mapFilter='all';
  const kinds=Object.entries(KIND).filter(([k])=>k!=='reminder'&&tracks(k)),shown=mapItems().length,nowhere=live().filter(i=>!i.loc&&(mapFilter==='all'||i.type===mapFilter)).length;
  return head('Where you wrote','Map')+`<div class="chips" style="margin:0 0 12px">${[['all','All'],...kinds.map(([k,v])=>[k,v.name])].map(([k,n])=>`<button class="chip" data-mapf="${k}" aria-pressed="${mapFilter===k}">${n}</button>`).join('')}</div>
@@ -567,7 +568,7 @@ const tidyCode=t=>t.toUpperCase().replace(/[^A-Z0-9]/g,'');
 async function passcodeWrap(pass,raw){const s=rand(16);return{salt:b64(s),wp:await seal(pass,s,raw)}}
 async function recoveryWrap(raw){const abc='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',code=[...rand(24)].map(n=>abc[n%32]).join(''),s=rand(16);
  return{code:code.match(/.{4}/g).join('-'),part:{rsalt:b64(s),wr:await seal(code,s,raw)}}}
-function load(out){items=out.items;userName=out.name;places=out.places||[];locationOn=!!out.locationOn;folders=out.folders||[];sortBy=out.sortBy||{};track=out.track||CATS.map(c=>c[0]);lastBackup=out.lastBackup||'';backupSnooze=out.backupSnooze||'';mapTiles=!!out.mapTiles}
+function load(out){items=out.items;userName=out.name;places=out.places||[];locationOn=!!out.locationOn;folders=out.folders||[];sortBy=out.sortBy||{};track=out.track||CATS.map(c=>c[0]);lastBackup=out.lastBackup||'';backupSnooze=out.backupSnooze||'';mapTiles=!!out.mapTiles;loadCustom(out)}
 const openData=async(v,k)=>JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(v.iv)},k,unb64(v.data))));
 async function resetPasscode(code,pass){await writes;const v=JSON.parse(read(VAULT)),raw=await unseal(tidyCode(code),v.rsalt,v.wr),k=await diaryKey(raw),out=await openData(v,k);
  const next=await recoveryWrap(raw);wraps={...await passcodeWrap(pass,raw),...next.part};key=k;load(out);await persist();pendingKey=next.code}
@@ -585,10 +586,11 @@ function askNewKey(){sheet(`<header><h2>New recovery key</h2></header><div class
  $('#make').onclick=async()=>{const b=$('#make'),k=key;b.disabled=true;
   try{await writes;const v=JSON.parse(read(VAULT)),raw=await unseal($('#cur').value,v.salt,v.wp),next=await recoveryWrap(raw);if(key!==k)return;Object.assign(wraps,next.part);await persist();pendingKey=next.code;close();render();scrollTo(0,0)}
   catch(x){if($('#kerr')){$('#kerr').textContent='That passcode isn’t right.';b.disabled=false}}}}
-function setup(){
+function setup(){customCats=[];showMap=false;syncCats();
  const f=gate(`<h1 style="margin:0">Make it yours</h1>
  <input class="field" id="name" maxlength="30" autocomplete="given-name" aria-label="Your name" placeholder="Your name" required>
- <strong>What would you like to track?</strong>${catChips(['idea'])}<p class="note" style="margin:0">Ideas is selected to start. Tap to add or remove. You can change this any time.</p>
+ <strong>What would you like to track?</strong>${catChips(['idea'])}<p class="note" style="margin:0">Ideas is selected to start. Tap to add or remove, or add your own. You can change this any time.</p>
+ <label class="row"><input type="checkbox" id="useMap"><span class="grow">Show a Map tab (see where you wrote things)</span></label>
  <label class="row" id="pwBox"><input type="checkbox" id="usePw"><span class="grow">Protect with a passcode (optional)</span></label>
  <div id="pwFields" hidden style="display:grid;gap:10px">${pw('p1','Create a passcode (8 or more)','new-password')}${pw('p2','Type the passcode again','new-password')}<p class="note" style="margin:0">Next you’ll get a recovery key in case you forget it.</p></div>
  <p class="note" id="noPw" style="margin:0">Without a passcode, anyone using your unlocked phone can read your diary.</p>
@@ -608,7 +610,7 @@ function setup(){
   btn.disabled=true;err.textContent='';
   try{const raw=rand(32);let code='';
    if(use){const next=await recoveryWrap(raw);code=next.code;wraps={...await passcodeWrap(a,raw),...next.part}}else wraps={open:b64(raw)};
-   key=await diaryKey(raw);userName=name;track=chosen;items=[];await persist();pendingKey=code;render();scrollTo(0,0)}
+   key=await diaryKey(raw);userName=name;track=chosen;showMap=$('#useMap').checked;items=[];await persist();pendingKey=code;render();scrollTo(0,0)}
   catch(x){key=null;btn.disabled=false;err.textContent='MyDay couldn’t save on this phone. Check you’re not in private browsing.'}}}
 /* a diary without a passcode opens straight away */
 let opening=false;
@@ -619,6 +621,8 @@ async function openPlain(v){if(opening)return;opening=true;
 function settingsScreen(){$('#tabs').parentElement.hidden=true;const locked=!wraps.open;
  $('#view').innerHTML=`<div style="display:grid;gap:14px"><div class="row"><h1 class="grow" style="margin:0">Settings</h1><button class="btn" data-act="closeSettings">Done</button></div>
  <h2 style="margin:6px 0 0">What you track</h2>${catChips(track)}<p class="note" style="margin:0">Turning one off hides its entries. They stay saved and come back when you turn it on again.</p>
+ ${customCats.length?`<div style="display:grid;gap:6px"><strong>Your own</strong>${customCats.map(c=>`<div class="row"><span class="grow">${c.name}</span><button class="link" data-rncat="${c.id}">Rename</button><button class="link" data-delcat="${c.id}" style="color:var(--danger)">Remove</button></div>`).join('')}</div>`:''}
+ <h2 style="margin:6px 0 0">Tabs</h2><label class="row"><input type="checkbox" id="showMap"${showMap?' checked':''}><span class="grow">Show the Map tab</span></label>
  <div id="pwSettings" style="display:grid;gap:10px;justify-items:start"><h2 style="margin:6px 0 0">Passcode</h2><p class="note" style="margin:0">${locked?'On. Your diary locks when you leave.':'Off. Anyone using your unlocked phone can read your diary.'}</p>
  ${locked?'<button class="link" data-act="lock">Lock now</button><button class="link" data-act="newKey">New recovery key</button><button class="link" data-act="pwOff">Turn passcode off</button>':'<button class="btn ghost" data-act="pwOn">Add a passcode</button>'}</div>
  <div id="backupBox" style="display:grid;gap:10px;justify-items:start"><h2 style="margin:6px 0 0">Back up</h2><p class="note" style="margin:0"><strong>${lastBackup?'Last backup: '+new Date(lastBackup).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'No backup yet.'}</strong> MyDay can’t save files by itself on an iPhone, so it reminds you once a week.</p><p class="note" style="margin:0">Saves one file with your entries, photos and videos, so you can move to a new phone. Keep it somewhere safe, like iCloud Drive. ${locked?'It stays locked: you’ll need your passcode (or recovery key) to open it.':'You have no passcode, so anyone who gets the file can read it.'}</p><button class="btn ghost" data-act="backup">Back up my diary</button></div>
@@ -654,7 +658,7 @@ function recoverScreen(){
   if(!sure){sure=1;$('#err').textContent='Without the passcode or recovery key, your diary can’t be opened. You can only erase it and start over.';b.textContent='Erase diary and start over';return}
   if(sure===1){sure=2;b.textContent='Tap once more to erase for good';return}
   localStorage.removeItem(VAULT);mediaClear();render()}}
-function lock(){if(!key||wraps?.open)return;stopDrag();endSelect();key=null;salt=null;wraps=null;settings=false;track=['idea'];pendingKey='';items=[];userName='';sortBy={};folders=[];state.folder='';state.adding=false;places=[];locationOn=false;pos=null;locNote='';fresh=[];renaming=false;state.draft='';state.q='';state.hint='';state.archived=false;close();$('#toast').hidden=true;render()}
+function lock(){if(!key||wraps?.open)return;stopDrag();endSelect();key=null;salt=null;wraps=null;settings=false;track=['idea'];customCats=[];showMap=false;syncCats();pendingKey='';items=[];userName='';sortBy={};folders=[];state.folder='';state.adding=false;places=[];locationOn=false;pos=null;locNote='';fresh=[];renaming=false;state.draft='';state.q='';state.hint='';state.archived=false;close();$('#toast').hidden=true;render()}
 function rename(){const f=gate(`<h1 style="margin:0">What should I call you?</h1><input class="field" id="name" maxlength="30" aria-label="Your name" required value="${esc(userName)}"><button class="btn" type="submit">Save name</button>`);
  f.onsubmit=e=>{e.preventDefault();const v=$('#name').value.trim();if(!v)return;userName=v;renaming=false;save();render()}}
 /* ---------- swipe left, or select several ---------- */
@@ -727,7 +731,7 @@ function render(){
  if(renaming)return rename();
  if(settings)return settingsScreen();
  $('#tabs').parentElement.hidden=false;
- const segs=segments(),tabs=[['today','Today','sun'],['calendar','Calendar','cal'],...(tracks('journal')?[['journal','Journal','book']]:[]),...(segs.length?[['ideas',listName(),'bulb']]:[]),['map','Map','pin'],['search','Search','search']];
+ const segs=segments(),tabs=[['today','Today','sun'],['calendar','Calendar','cal'],...(tracks('journal')?[['journal','Journal','book']]:[]),...(segs.length?[['ideas',listName(),'bulb']]:[]),...(showMap?[['map','Map','pin']]:[]),['search','Search','search']];
  if(!tabs.some(x=>x[0]===state.tab))state.tab='today';
  if(segs.length&&!segs.some(x=>x[0]===state.seg))state.seg=segs[0][0];
  if(state.filter!=='all'&&!tracks(state.filter))state.filter='all';
@@ -893,6 +897,33 @@ function initMap(){const el=$('#map');if(!el)return;
  drawMap();mapList()}
 document.addEventListener('click',e=>{const f=e.target.closest('[data-mapf]');if(f){mapFilter=f.dataset.mapf;mapRefit=true;mapPick=[];render();return}});
 document.addEventListener('change',e=>{if(e.target.id==='mapTiles'){mapTiles=e.target.checked;write();render()}});
+
+/* ---------- your own categories ---------- */
+const BASE_CATS=CATS.length,CUSTOM_COLORS=['#8a5a2b','#2a7f8a','#a24a7d','#5e7a2a','#b3562f','#3d5a99','#7d6a2a','#8a3d3d','#4a7a6a','#6a4a8a'];
+let customCats=[],showMap=false;
+const cleanName=n=>String(n||'').replace(/[^\p{L}\p{N} '’-]/gu,'').replace(/\s+/g,' ').trim().slice(0,24);
+function syncCats(){for(const k of Object.keys(KIND))if(k.startsWith('c_')){delete KIND[k];delete ADD[k];delete PINCOL[k]}
+ CATS.length=BASE_CATS;customCats.forEach((c,n)=>{KIND[c.id]={name:c.name,icon:'tag'};CATS.push([c.id,c.name]);ADD[c.id]=[c.id,c.name.toLowerCase()];PINCOL[c.id]=CUSTOM_COLORS[n%CUSTOM_COLORS.length]});
+ SORTABLE.length=0;SORTABLE.push(...Object.entries(KIND))}
+function loadCustom(out){const seen=new Set();customCats=(Array.isArray(out.customCats)?out.customCats:[]).filter(c=>c&&/^c_[a-z0-9]{3,12}$/.test(c.id)&&!seen.has(c.id)&&seen.add(c.id)).slice(0,10).map(c=>({id:c.id,name:cleanName(c.name)||'Other'}));
+ for(const i of items)if(/^c_[a-z0-9]{3,12}$/.test(i.type)&&!seen.has(i.type)){seen.add(i.type);customCats.push({id:i.type,name:'Other'})}
+ showMap=out.showMap!==false;syncCats()}
+function nameProblem(n,except){if(!n)return'Type a name.';if(customCats.length>=10&&!except)return'You can add up to 10 of your own.';
+ const low=n.toLowerCase(),taken=[...CATS.filter(c=>!except||c[0]!==except).map(c=>c[1]),...Object.entries(KIND).filter(([k])=>k!==except).map(([,v])=>v.name)].map(x=>x.toLowerCase());
+ return taken.includes(low)?'That name is already used.':''}
+function nameSheet(title,value,done){sheet(`<header><h2>${title}</h2></header><div class="body" style="display:grid;gap:10px"><input class="field" id="cname" maxlength="24" autocomplete="off" aria-label="Category name" placeholder="e.g. Recipes, Gifts, Dreams" value="${value}"><p class="note" id="kerr" role="alert" style="margin:0;color:var(--danger)"></p></div><footer><button class="btn ghost" data-act="close">Cancel</button><button class="btn" id="cok">Save</button></footer>`);
+ const go=()=>{const n=cleanName($('#cname').value),p=done(n);if(p)$('#kerr').textContent=p;else close()};$('#cok').onclick=go;$('#cname').onkeydown=e=>{if(e.key==='Enter')go()};setTimeout(()=>$('#cname')?.focus(),50)}
+function addCustom(){nameSheet('Add your own','',n=>{const p=nameProblem(n);if(p)return p;
+ const c={id:'c_'+Math.random().toString(36).slice(2,8),name:n};customCats.push(c);syncCats();
+ if(!key){const box=document.querySelector('.cats'),b=document.createElement('button');b.type='button';b.className='chip cat';b.dataset.cat=c.id;b.setAttribute('aria-pressed','true');b.textContent=c.name;b.onclick=()=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');box.insertBefore(b,box.querySelector('.addcat'))}
+ else{track=[...track,c.id];write();settingsScreen()}return''})}
+document.addEventListener('click',e=>{const t=e.target;
+ if(t.closest('[data-act=addCat]')){addCustom();return}
+ const rn=t.closest('[data-rncat]');if(rn){const c=customCats.find(x=>x.id===rn.dataset.rncat);if(c)nameSheet('Rename',c.name,n=>{const p=nameProblem(n,c.id);if(p)return p;c.name=n;syncCats();write();settingsScreen();return''});return}
+ const dl=t.closest('[data-delcat]');if(dl){const id=dl.dataset.delcat,n=items.filter(i=>i.type===id).length;
+  if(n){toast(`It has ${n} ${n===1?'entry':'entries'}. Turn it off instead.`);return}
+  customCats=customCats.filter(c=>c.id!==id);track=track.filter(k=>k!==id);syncCats();write();settingsScreen();toast('Removed')}});
+document.addEventListener('change',e=>{if(e.target.id==='showMap'){showMap=e.target.checked;write()}});
 if(SCREENS[location.hash.slice(1)])state.tab=location.hash.slice(1);
 render();
 // lock after a minute away
